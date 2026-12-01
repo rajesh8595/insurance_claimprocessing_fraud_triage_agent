@@ -1,0 +1,81 @@
+spring:
+  application:
+    name: claim-triage-agent
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/claims}
+    username: ${DB_USERNAME:claims}
+    password: ${DB_PASSWORD:claims}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 100MB
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+    consumer:
+      group-id: claim-triage-agent
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+      properties:
+        spring.json.trusted.packages: com.insurance.claimtriage.messaging
+        spring.json.value.default.type: com.insurance.claimtriage.messaging.ClaimEvent
+
+  ai:
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY}
+      chat:
+        options:
+          model: ${CLAIMS_CHAT_MODEL:claude-fable-5-2}
+          max-tokens: 4096
+    # Embeddings for policy-wording RAG run locally (ONNX all-MiniLM-L6-v2, 384 dimensions).
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        dimensions: 384
+        table-name: policy_wording_chunk
+
+claims:
+  adjudication:
+    auto-approve-max-amount: 50000
+    fraud-threshold: 30
+  fraud:
+    tariff-tolerance: 1.25
+    mismatch-tolerance: 0.05
+  temporal:
+    target: ${TEMPORAL_TARGET:localhost:7233}
+    namespace: default
+    task-queue: claim-processing
+  storage:
+    bucket: ${CLAIMS_BUCKET:claim-documents}
+    region: ${AWS_REGION:us-east-1}
+    # Set both of these for MinIO / LocalStack; leave unset for AWS S3.
+    endpoint: ${S3_ENDPOINT:}
+    path-style-access: ${S3_PATH_STYLE:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_ENDPOINT:http://localhost:4318}/v1/traces
+  otlp:
+    metrics:
+      export:
+        url: ${OTLP_ENDPOINT:http://localhost:4318}/v1/metrics
